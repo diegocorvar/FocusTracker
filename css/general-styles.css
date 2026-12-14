@@ -20,6 +20,18 @@
     initial-value: rgb(22,22,22);
 }
 
+@property --main-bg-color1 {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: rgb(19,19,19);
+}
+
+@property --main-bg-color-mid {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: rgb(20,20,20);
+}
+
 @property --element-size {
     syntax: '<number>';
     inherits: true;
@@ -37,14 +49,25 @@
 }
 
 body {
+    /* Halfway between both ends, so the regular gradient looks like a two color one */
+    --main-bg-color-mid: color-mix(in srgb, var(--main-bg-color1), var(--main-bg-color2));
+
     background: linear-gradient(
         var(--main-bg-color1),
+        var(--main-bg-color-mid),
         var(--main-bg-color2)        
     );
     min-height: 100vh;
 
-    transition: --main-bg-color2 0.5s ease;
+    transition: --main-bg-color1 1.2s ease, --main-bg-color-mid 1.2s ease, --main-bg-color2 0.8s ease;
     overflow: hidden;
+}
+
+/* Pomodoro break: declared on body so it wins over the inline value set on :root */
+body.pomodoro-break {
+    --main-bg-color1: #070d19;
+    --main-bg-color-mid: #0b192c;
+    --main-bg-color2: #102542;
 }
 
 main {

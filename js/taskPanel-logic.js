@@ -39,10 +39,11 @@ function downPanelScroll() {
 TASK OPTIONS CONTROLLER
 ============================================================================= */
 
-function openTaskOptions(referenceElement, taskName = '', taskId = '') {
+function openTaskOptions(referenceElement, taskName = '', taskId = '', estimatedTimeInSec = 0) {
     const taskOptions = `
         <li id ="${taskId}" class="task selected task-options hide-by-size">
-            <input required title="Click to edit" spellcheck="false" class="task-text-inpt" type="text" value="${taskName}" placeholder="Insert task name">
+            <input required title="Click to edit" spellcheck="false" class="task-text-inpt" type="text" placeholder="Insert task name">
+            <input title="Estimated time in minutes (optional)" class="task-text-inpt task-estimate-inpt" type="number" min="0" step="1" placeholder="Min">
             <div class="task-options-container">
                 <div class="delete-task-btn-container">
                     <div class="popup-message hide-by-size">
@@ -71,6 +72,13 @@ function openTaskOptions(referenceElement, taskName = '', taskId = '') {
 
     referenceElement.insertAdjacentHTML("beforebegin", taskOptions);
     const openedOptions = referenceElement.previousElementSibling;
+
+    // User text is assigned as a property so it is never parsed as HTML
+    openedOptions.querySelector(".task-text-inpt").value = taskName;
+    const estimateInput = openedOptions.querySelector(".task-estimate-inpt");
+    if (estimatedTimeInSec > 0) estimateInput.value = Math.round(estimatedTimeInSec / 60);
+    estimateInput.dataset.initialValue = estimateInput.value;
+
     focusOnTaskOptions(openedOptions.querySelector(".task-text-inpt"));
     return openedOptions;
 }
@@ -86,12 +94,16 @@ function enableSaveBtn(task, btnBehavior) {
     saveBtn.addEventListener("click", async () => {
         playSound(7);
         const taskName = taskInput.value;
-        if (taskName.trim() != ""){
+        const estimateInput = task.querySelector(".task-estimate-inpt");
+        if (taskName.trim() === ""){
+            showErrorOnElement(taskInput);
+        }
+        else if (!estimateInput.checkValidity()){
+            showErrorOnElement(estimateInput);
+        }
+        else{
             const taskId = await btnBehavior(task);
             exitTaskOptions(task, taskId, taskName);
-        } 
-        else{
-            showErrorOnElement(task.querySelector(".task-text-inpt"));
         }
 
         if (task.id) playSound(SAVE_TASK_CHANGES_SOUND);
@@ -126,11 +138,12 @@ function enableDeleteConfirmMessage(task) {
 
     confirmDeleteBtn.addEventListener("click", async () => {
         if(task.id) {
-            if(await !deleteTask(task)) {
+            if(!(await deleteTask(task))) {
                 console.log("error deleting the task");
                 return
             }
-            if(currentSelectedTask.id === task.id) {
+            estimatedLimitNotified.delete(task.id);
+            if(currentSelectedTask?.id === task.id) {
                 currentSelectedTask = null;
                 taskOnFocusP.textContent = "Something";
             } 
@@ -168,6 +181,7 @@ function switchElementsAvailability(switchFunction) {
     switchFunction(document.querySelectorAll(".action-btn"));
     switchFunction(document.querySelectorAll(".nav-options-container"));
     switchFunction(document.querySelectorAll(".clock-container"));
+    switchFunction(document.querySelectorAll(".pomodoro-container"));
 }
 
 function renableElements(elementList) {
@@ -197,25 +211,60 @@ async function addTaskToPanel(referenceElement, taskId, taskName) {
         <li id="${taskId}" class="task">
             <div>
                 <input class="task-checkbox" type="checkbox">
-                <span class="task-text">${taskName}</span>
+                <span class="task-text"></span>
             </div>
-            <img 
-                class="task-icon task-settings-btn" 
-                src="../assets/icons/task_options_icon.png"
-            >
+            <div>
+                <span class="task-estimate hide" title="Focused / estimated time"></span>
+                <img 
+                    class="task-icon task-settings-btn" 
+                    src="../assets/icons/task_options_icon.png"
+                >
+            </div>
         </li>
     `;
 
     referenceElement.insertAdjacentHTML("beforebegin", task);
     const taskAdded = referenceElement.previousElementSibling;
+    taskAdded.querySelector(".task-text").textContent = taskName;
     enableTaskFeatures(taskAdded);
 
-    if ((await getTask(taskAdded)).completionDate){
+    const storedTask = await getTask(taskAdded);
+    taskAdded.dataset.focusTime = storedTask.focusTimeInSec;
+    taskAdded.dataset.estimatedTime = storedTask.estimatedTimeInSec ?? 0;
+    updateTaskEstimateBadge(taskAdded);
+
+    if (storedTask.completionDate){
         taskAdded.classList.add("finished");
         taskAdded.querySelector(".task-checkbox").checked = true;
     }
 
+    // An edited task is rendered as a new element: keep it as the selected one
+    if (currentSelectedTask?.id === taskAdded.id) {
+        currentSelectedTask = taskAdded;
+        taskAdded.classList.add("selected");
+    }
+
     return taskAdded;
+}
+
+function addFocusTimeToTask(task, focusTimeInSec) {
+    task.dataset.focusTime = Number(task.dataset.focusTime) + focusTimeInSec;
+    updateTaskEstimateBadge(task);
+}
+
+// "05:00" for a new task, "03:20 / 05:00" once it has focus time
+function updateTaskEstimateBadge(task) {
+    const badge = task.querySelector(".task-estimate");
+    const estimate = Number(task.dataset.estimatedTime);
+    badge.classList.toggle("hide", !(estimate > 0));
+    if (!(estimate > 0)) return;
+
+    // The margin absorbs floating point error (299.9999 must read as 05:00)
+    const focused = Math.floor(Number(task.dataset.focusTime) + 0.001);
+    badge.textContent = focused > 0
+        ? `${formatDuration(focused)} / ${formatDuration(estimate)}`
+        : formatDuration(estimate);
+    badge.classList.toggle("over-limit", focused >= estimate);
 }
 
 function enableTaskFeatures(task) {
@@ -228,8 +277,11 @@ function enableSettingsBtn(task) {
     const taskSettingsBtn = task.querySelector(".task-settings-btn");
     const taskName = task.querySelector(".task-text").textContent;
 
-    taskSettingsBtn.addEventListener("click", () => {
-        const taskOptions = openTaskOptions(task, taskName, task.id);
+    taskSettingsBtn.addEventListener("click", (event) => {
+        // Editing a task must not select it
+        event.stopPropagation();
+        const estimate = Number(task.dataset.estimatedTime);
+        const taskOptions = openTaskOptions(task, taskName, task.id, estimate);
         taskOptions.style.setProperty("--element-size", 1);
         enableSaveBtn(taskOptions, renameTask);
         enableDeleteBtn(taskOptions);
@@ -303,15 +355,26 @@ async function renameTask(task) {
     const taskName = task.querySelector(".task-text-inpt").value;
     const data = {
         name: taskName,
-        id: parseInt(taskId, 10)
+        id: parseInt(taskId, 10),
+        estimatedTimeInSec: readEstimatedTimeInSec(task)
     }
     const updatedTaskId = await window.electronAPI.sendTaskToRename(data);
+
+    // A new estimate re-arms the time limit alert
+    const estimateInput = task.querySelector(".task-estimate-inpt");
+    if (estimateInput.value !== estimateInput.dataset.initialValue)
+        estimatedLimitNotified.delete(taskId);
+
     return updatedTaskId;
+}
+
+function readEstimatedTimeInSec(task) {
+    return Number(task.querySelector(".task-estimate-inpt").value) * 60;
 }
 
 async function saveNewTask(task) {
     const taskName = task.querySelector(".task-text-inpt").value;
-    const data = {name: taskName};
+    const data = {name: taskName, estimatedTimeInSec: readEstimatedTimeInSec(task)};
     const id = await window.electronAPI.sendTaskToInsert(data);
     return id;
 }

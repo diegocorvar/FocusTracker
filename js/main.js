@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain } = require("electron/main");
+const { app, BrowserWindow, ipcMain, Notification } = require("electron/main");
+const path = require("node:path");
 const {
     insertNewTask,
     updateTaskName,
@@ -17,7 +18,9 @@ const {
     getTotalFocusTimePerDay
 } = require('./taskController.js');
 
-const path = require("node:path");
+const { initializeDatabase } = require('./database.js');
+
+let database = null;
 
 function createWindow() {
     const win = new BrowserWindow({
@@ -27,14 +30,73 @@ function createWindow() {
 
         webPreferences: {
             preload: path.join(__dirname, "preload.js"),
+            // Keeps the stopwatch and Pomodoro deadlines on time while minimized
+            backgroundThrottling: false,
         },
     });
 
+    saveBeforeClosing(win);
     win.loadFile("./html/index.html");
     win.maximize();
 }
 
-app.whenReady().then(() => {
+const CLOSE_TIMEOUT_MS = 3000;
+let isQuitting = false;
+
+app.on("before-quit", () => {
+    isQuitting = true;
+});
+
+// Holds the window open until the renderer has written the running focus time.
+// The timeout guarantees that a hung renderer can't keep the app from closing.
+function saveBeforeClosing(win) {
+    let saving = false;
+
+    win.on("close", (event) => {
+        event.preventDefault();
+        if (saving) return;
+        saving = true;
+
+        const finishClosing = () => {
+            clearTimeout(timeout);
+            ipcMain.removeListener("ready-to-close", onReady);
+            win.destroy();
+            // Preventing "close" cancels an ongoing quit (Cmd+Q), so it is resumed here
+            if (isQuitting) app.quit();
+        };
+        const onReady = (readyEvent) => {
+            if (readyEvent.sender === win.webContents) finishClosing();
+        };
+        const timeout = setTimeout(finishClosing, CLOSE_TIMEOUT_MS);
+
+        ipcMain.on("ready-to-close", onReady);
+        win.webContents.send("app-before-close");
+    });
+}
+
+// Windows only shows toast notifications for apps with an AppUserModelID
+app.setAppUserModelId(app.isPackaged ? "com.diegoat.focustracker" : process.execPath);
+
+// The renderer already shows an in-app alert, so the native one is only for background use
+function showBackgroundNotification(sender, { title, body }) {
+    const win = BrowserWindow.fromWebContents(sender);
+    if (!win || (win.isFocused() && !win.isMinimized())) return false;
+
+    win.flashFrame(true);
+    win.once("focus", () => win.flashFrame(false));
+
+    if (!Notification.isSupported()) return false;
+    new Notification({ title, body, silent: true }).show();
+    return true;
+}
+
+app.whenReady().then(async () => {
+    try {
+        database = await initializeDatabase();
+        console.log("FocusTracker database is ready");
+    } catch (error) {
+        console.error("Error trying to initialize database", error);
+    }
     createWindow();
 
     app.on("activate", () => {
@@ -123,4 +185,8 @@ ipcMain.handle('get-completed-tasks-by-day', async (event, data) => {
 ipcMain.handle('get-total-focus-time-per-day', async (event, data) => {
     const result = await getTotalFocusTimePerDay(data);
     return result;
+});
+
+ipcMain.handle('show-notification', (event, data) => {
+    return showBackgroundNotification(event.sender, data);
 });

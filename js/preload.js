@@ -15,5 +15,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     sendTaskToRemoveFinishDate: (data) => ipcRenderer.invoke('remove-task-finish-date', data),
     requestTask: (data) => ipcRenderer.invoke('get-task', data),
     requestCompletedTasksByDay: (data) => ipcRenderer.invoke('get-completed-tasks-by-day', data),
-    requestTotalFocusTimePerDay: (data) => ipcRenderer.invoke('get-total-focus-time-per-day', data)
+    requestTotalFocusTimePerDay: (data) => ipcRenderer.invoke('get-total-focus-time-per-day', data),
+    showNotification: (data) => ipcRenderer.invoke('show-notification', data),
+    onBeforeClose: (callback) => ipcRenderer.on('app-before-close', () => callback()),
+    sendReadyToClose: () => ipcRenderer.send('ready-to-close')
 })

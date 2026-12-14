@@ -14,6 +14,7 @@ TASKS
     display: flex;
     justify-content: center;
     flex: 1;
+    min-height: 0;
     width: 100%;
 }
 
@@ -31,7 +32,8 @@ TASKS
     border: 1px solid var(--transparent-white);
 
     padding: 2rem;
-    margin-top: 2em;
+    margin-top: 1.5em;
+    margin-bottom: 1em;
 }
 
 .tasks-container::-webkit-scrollbar {
@@ -58,7 +60,18 @@ TASKS
     gap: 0.5em;
 }
 
+/* Long names wrap instead of pushing the badge and gear out of the row */
+.task > div:first-child {
+    min-width: 0;
+}
+
+.task > div:last-child {
+    flex-shrink: 0;
+    margin-left: 0.5em;
+}
+
 .task-checkbox {
+    flex-shrink: 0;
     cursor: pointer;
     appearance: none;
     -webkit-appearance: none;
@@ -91,6 +104,7 @@ TASKS
     font-family: 'Determination';
     letter-spacing: 1px;
     user-select: none;
+    overflow-wrap: anywhere;
 }
 
 .task:hover {
@@ -170,6 +184,7 @@ TASKS OPTIONS
 
 .task-options {
     padding: 3em 1em 3em;
+    gap: 0.8em;
 }
 
 .task-options-container {
@@ -216,6 +231,36 @@ TASKS OPTIONS
 
 .task-text-inpt:focus {
     outline: none;
+}
+
+.task-options .task-text-inpt {
+    flex: 1;
+    min-width: 0;
+}
+
+.task-options .task-estimate-inpt {
+    flex: 0 0 4em;
+    text-align: center;
+}
+
+.task-estimate-inpt::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+}
+
+.task-estimate {
+    font-family: 'Determination';
+    font-size: 0.85rem;
+    white-space: nowrap;
+    color: rgb(131, 131, 131);
+
+    border: 1px solid var(--transparent-white);
+    border-radius: 5px;
+    padding: 0.2em 0.5em;
+}
+
+.task-estimate.over-limit {
+    color: #e0a15c;
+    border-color: rgba(224, 161, 92, 40%);
 }
 
 .delete-task-btn-container {

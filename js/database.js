@@ -53,6 +53,19 @@ async function createTables() {
         VALUES (1) 
         ON CONFLICT(id) DO NOTHING;
     `)
+
+    await migrateTables();
+}
+
+// CREATE TABLE IF NOT EXISTS never alters an existing table, so columns added
+// after the first release are appended here without touching the stored data.
+async function migrateTables() {
+    const columns = await db.all(`PRAGMA table_info(tasks)`);
+    const hasColumn = (name) => columns.some(column => column.name === name);
+
+    if (!hasColumn('estimatedTimeInSec')) {
+        await db.exec(`ALTER TABLE tasks ADD COLUMN estimatedTimeInSec INTEGER NULL`);
+    }
 }
 
 module.exports = {initializeDatabase};

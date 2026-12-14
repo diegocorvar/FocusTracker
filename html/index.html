@@ -74,6 +74,38 @@
                             src="../assets/icons/finish_track_icon.png">
                     </button>
                 </div>
+                <!-- POMODORO -->
+                <div class="pomodoro-container pomodoro-off">
+                    <div class="pomodoro-bar">
+                        <button id="pomodoro-toggle-btn" class="pomodoro-toggle" title="Turn Pomodoro mode on/off">POMODORO OFF</button>
+                        <span id="pomodoro-phase" class="pomodoro-phase">FOCUS</span>
+                        <span id="pomodoro-time" class="pomodoro-time">25:00</span>
+                        <div class="pomodoro-controls">
+                            <button id="pomodoro-play-btn" class="pomodoro-btn" title="Start/pause Pomodoro">
+                                <img class="btn-icon" src="../assets/icons/play_icon.png">
+                            </button>
+                            <button id="pomodoro-skip-btn" class="pomodoro-btn" title="Skip phase">
+                                <img class="btn-icon" src="../assets/icons/right_arrow_icon.png">
+                            </button>
+                            <button id="pomodoro-reset-btn" class="pomodoro-btn" title="Restart cycle">
+                                <img class="btn-icon" src="../assets/icons/restart_time_icon.png">
+                            </button>
+                        </div>
+                        <button id="pomodoro-settings-btn" class="pomodoro-btn" title="Pomodoro intervals">
+                            <img class="btn-icon" src="../assets/icons/task_options_icon.png">
+                        </button>
+                    </div>
+                    <div class="pomodoro-settings hide">
+                        <label>Focus
+                            <input id="pomodoro-focus-inpt" class="pomodoro-inpt" type="number" min="1" max="180" step="1">
+                        </label>
+                        <label>Break
+                            <input id="pomodoro-break-inpt" class="pomodoro-inpt" type="number" min="1" max="60" step="1">
+                        </label>
+                        <span class="pomodoro-unit">min</span>
+                        <button id="pomodoro-save-btn" class="decision-btn">SAVE</button>
+                    </div>
+                </div>
                 <!-- TASKS -->
                 <div class="tasks-section">
                     <div class="task-on-focus-container hide">
@@ -128,11 +160,20 @@
             </div>
         </main>
 
+        <!-- ALERT -->
+        <div class="alert-toast" role="alert">
+            <span id="alert-title" class="alert-title"></span>
+            <span id="alert-message" class="alert-message"></span>
+            <button id="alert-dismiss-btn" class="decision-btn">OK</button>
+        </div>
+
         <script src="../node_modules/chart.js/dist/chart.umd.js" defer></script>
         <script src="../node_modules/chartjs-plugin-autocolors/dist/chartjs-plugin-autocolors.min.js"></script>
         <script src="../js/variables.js" defer></script>
         <script src="../js/navbar-logic.js" defer></script>
+        <script src="../js/alerts-logic.js" defer></script>
         <script src="../js/stopwatch-logic.js" defer></script>
+        <script src="../js/pomodoro-logic.js" defer></script>
         <script src="../js/taskPanel-logic.js" defer></script>
         <script src="../js/reports-logic.js" defer></script>
     </body>

@@ -1,19 +1,25 @@
 const { initializeDatabase } = require('./database.js');
 
-async function insertNewTask({ name }) {
+// NULL means "no estimated limit"; zero, negative or invalid values are stored as NULL
+function normalizeEstimatedTime(value) {
+    const seconds = Math.round(Number(value));
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
+async function insertNewTask({ name, estimatedTimeInSec }) {
     const db = await initializeDatabase();
 
-    const query = `INSERT INTO tasks (name) VALUES(?)`;
-    const result = await db.run(query, [name]);
+    const query = `INSERT INTO tasks (name, estimatedTimeInSec) VALUES(?, ?)`;
+    const result = await db.run(query, [name, normalizeEstimatedTime(estimatedTimeInSec)]);
 
     return result.lastID; 
 }
 
-async function updateTaskName({ name, id }) {
+async function updateTaskName({ name, id, estimatedTimeInSec }) {
     const db = await initializeDatabase();
 
-    const query = `UPDATE tasks SET  name = ? WHERE id = ?`;
-    const result = await db.run(query, [name, id]);
+    const query = `UPDATE tasks SET name = ?, estimatedTimeInSec = ? WHERE id = ?`;
+    const result = await db.run(query, [name, normalizeEstimatedTime(estimatedTimeInSec), id]);
 
     return result.changes > 0 ? id : null;
 }

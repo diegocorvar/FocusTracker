@@ -29,6 +29,8 @@ restartTimeBtn.addEventListener("click", () => playSound(BASE_CLICK_SOUND));
 finishSessionTrackBtn.addEventListener("click", () => playSound(3));
 addNewTaskBtn.addEventListener("click", () => playSound(BASE_CLICK_SOUND));
 
+alertDismissBtn.addEventListener("click", () => playSound(BASE_CLICK_SOUND));
+
 function playSound(sound) {
     Sounds.forEach(audio => {
         audio.pause();
@@ -41,35 +43,89 @@ function playSound(sound) {
 START STOP BUTTON
 ============================================================================= */
 
-startStopBtn.addEventListener("click", () => {
-    stopwatchRunning ? stopStopwatch() : startStopwatch();
-    timer();
-    toggleStopwatchUI();
-    if (currentSelectedTask)
-        taskOnFocusP.textContent = currentSelectedTask.querySelector(".task-text").textContent;
-});
+startStopBtn.addEventListener("click", () => toggleStopwatch());
 
 const PLAY_ICON = 'play_icon.png';
 const PAUSE_ICON = 'pause_icon.png';
 
+let timerTimeoutId = null;
+let estimateDeadline = Infinity;
+let pendingSave = Promise.resolve();    // database writes that may still be running
+
+function toggleStopwatch() {
+    if (stopwatchRunning) return stopStopwatch();
+
+    // Pressing play during a break ends it: the stopwatch only ever counts focus time
+    if (isPomodoroOnBreak()) endPomodoroBreak();
+    startStopwatch();
+}
+
 function startStopwatch() {
+    dismissAlert();
     changeBtnIcon(startStopBtn, PAUSE_ICON);
     stopwatchRunning = true;
     startTime = Date.now();
+    estimateDeadline = getEstimateDeadline(currentSelectedTask, startTime);
+
+    if (currentSelectedTask)
+        taskOnFocusP.textContent = currentSelectedTask.querySelector(".task-text").textContent;
+
+    toggleStopwatchUI();
+    renderPomodoro();
+    timer();
 }
 
-async function stopStopwatch() {
-    changeBtnIcon(startStopBtn, PLAY_ICON);
-    updateCurrentSesionFocusTime(hours, minutes, seconds);
+// All the state is updated before the first await, so a second click or a deadline
+// arriving while the database is being written can't count the same time twice.
+async function stopStopwatch({ endTime = Date.now() } = {}) {
+    if (!stopwatchRunning) return;
 
+    clearTimeout(timerTimeoutId);
     stopwatchRunning = false;
 
-    if(currentSelectedTask) await increaseTaskFocusTime(currentSelectedTask);
-    totalMiliseconds += Date.now() - startTime;
+    const elapsedMs = Math.max(0, endTime - startTime);
+    totalMiliseconds += elapsedMs;
+    showStopwatchTime(totalMiliseconds);
+
+    changeBtnIcon(startStopBtn, PLAY_ICON);
+    toggleStopwatchUI();
+    consumePomodoroFocus(elapsedMs);
+
+    const writes = [updateCurrentSesionFocusTime(hours, minutes, seconds)];
+    if (currentSelectedTask) {
+        const focusTimeInSec = elapsedMs / 1000;
+        addFocusTimeToTask(currentSelectedTask, focusTimeInSec);
+        writes.push(increaseTaskFocusTime(currentSelectedTask, focusTimeInSec));
+    }
+
+    const save = Promise.all(writes)
+        .catch(error => console.error("Saving focus time failed", error));
+    pendingSave = Promise.all([pendingSave, save]);
+    await save;
 }
 
 function changeBtnIcon(button, icon) {
     button.querySelector('.btn-icon').src = `../assets/icons/${icon}`;
+}
+
+/* =============================================================================
+ON APP CLOSE OR RELOAD
+============================================================================= */
+
+// Closing the window: the main process waits for this answer
+window.electronAPI.onBeforeClose(async () => {
+    await saveRunningFocusTime();
+    window.electronAPI.sendReadyToClose();
+});
+
+// Reloading the page: the writes are sent before the page is discarded
+window.addEventListener("beforeunload", () => saveRunningFocusTime());
+
+// A break never counts, because the stopwatch is stopped during it. The end time is
+// capped so that neither does the time past a focus block not yet processed.
+function saveRunningFocusTime() {
+    stopStopwatch({ endTime: Math.min(Date.now(), getNextDeadline()) });
+    return pendingSave;
 }
 
 /* =============================================================================
@@ -123,17 +179,28 @@ TIME CONTROLLER
 ============================================================================= */
 
 function timer() {
-    if (stopwatchRunning) {
-        miliseconds = totalMiliseconds + (Date.now() - startTime);
+    if (!stopwatchRunning) return;
 
-        hours = Math.floor(miliseconds / 3600000);
-        minutes = Math.floor((miliseconds % 3600000) / 60000);
-        seconds = Math.floor((miliseconds % 60000) / 1000);
-
-        updateStopwatch();
-
-        setTimeout(timer, 10);
+    const now = Date.now();
+    if (now >= getNextDeadline()) {
+        handleFocusDeadline();
+        return;
     }
+
+    showStopwatchTime(totalMiliseconds + (now - startTime));
+    renderPomodoro(now - startTime);
+
+    timerTimeoutId = setTimeout(timer, 10);
+}
+
+function showStopwatchTime(timeInMs) {
+    miliseconds = timeInMs;
+
+    hours = Math.floor(miliseconds / 3600000);
+    minutes = Math.floor((miliseconds % 3600000) / 60000);
+    seconds = Math.floor((miliseconds % 60000) / 1000);
+
+    updateStopwatch();
 }
 
 function updateStopwatch() {
@@ -151,6 +218,50 @@ function getTimerDigits(timeUnit) {
     return String(timeUnit).padStart(2, '0');
 }
 
+// 325 -> "05:25" (minutes are not wrapped into hours: 90 minutes -> "90:00")
+function formatDuration(timeInSecs) {
+    return `${getTimerDigits(Math.floor(timeInSecs / 60))}:${getTimerDigits(timeInSecs % 60)}`;
+}
+
+/* =============================================================================
+DEADLINES: TASK ESTIMATED TIME AND POMODORO FOCUS BLOCK
+============================================================================= */
+
+// Moment at which the task reaches its estimate, or Infinity if it must not be stopped
+function getEstimateDeadline(task, segmentStart) {
+    if (!task) return Infinity;
+
+    const estimate = Number(task.dataset.estimatedTime);
+    if (!(estimate > 0) || estimatedLimitNotified.has(task.id)) return Infinity;
+
+    const remaining = Math.max(0, estimate - Number(task.dataset.focusTime));
+    return segmentStart + (remaining * 1000);
+}
+
+function getNextDeadline() {
+    return Math.min(estimateDeadline, getPomodoroFocusDeadline(startTime));
+}
+
+async function handleFocusDeadline() {
+    const deadline = getNextDeadline();
+    const reachedEstimate = estimateDeadline <= deadline;
+    const focusBlockEnded = getPomodoroFocusDeadline(startTime) <= deadline;
+
+    const messages = [];
+    if (reachedEstimate) {
+        estimatedLimitNotified.add(currentSelectedTask.id);
+        const taskName = currentSelectedTask.querySelector(".task-text").textContent;
+        messages.push(`"${taskName}" reached its estimated time.`);
+    }
+    if (focusBlockEnded) messages.push("Focus block finished. Time for a break.");
+
+    // Stops exactly at the deadline, saving the focus time before any break starts
+    await stopStopwatch({ endTime: deadline });
+    if (focusBlockEnded) startPomodoroBreak();
+
+    showAlert(reachedEstimate ? "TIME IS UP" : "BREAK TIME", messages.join(" "));
+}
+
 /* =============================================================================
 UI CONTROLLER
 ============================================================================= */
@@ -165,6 +276,7 @@ function toggleStopwatchUI() {
 }
 
 function switchToSmallClock() {
+    pomodoroContainer.classList.remove("compact");
     hideElements([
         taskOnFocusContainer,
         clockSizeContainer
@@ -181,6 +293,8 @@ function switchToSmallClock() {
 }
 
 function switchToBigClock() {
+    pomodoroContainer.classList.add("compact");
+    pomodoroSettingsPanel.classList.add("hide");
     hideElements([
         taskContainer,
         restartTimeBtn,
@@ -204,13 +318,13 @@ function changeBackgroundColor(color){
 }
 
 function hideElements(elements) {
-    for(element of elements) {
+    for(const element of elements) {
         element.classList.add("hide");
     }
 }
 
 function unhideElements(elements) {
-    for(element of elements) {
+    for(const element of elements) {
         element.classList.remove("hide");
     }
 }
@@ -233,12 +347,10 @@ shrinkClockBtn.addEventListener("click", () => {
 DATABASE QUERIES
 ============================================================================= */
 
-async function increaseTaskFocusTime(task) {
-    const taskId = task.id;
-    const focusTime = (Date.now() - startTime) / 1000;
+async function increaseTaskFocusTime(task, focusTimeInSec) {
     const data = {
-        id: parseInt(taskId, 10),
-        focusTimeInSec: focusTime
+        id: parseInt(task.id, 10),
+        focusTimeInSec: focusTimeInSec
     }
     const result = await window.electronAPI.sendTaskToIncreseFocusTime(data);
     if (!result) console.log("increaseTaskFocusTime failed");

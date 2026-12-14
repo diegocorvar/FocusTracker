@@ -2,6 +2,11 @@
 STOPWATCH
 ===========================================*/
 
+/* Leaves room for the window top margin, so the task panel fits below the Pomodoro */
+#stopwatch-window {
+    height: calc(100% - 5vw);
+}
+
 .clock-container {
     display: flex;
     align-items: center;
@@ -101,4 +106,180 @@ ACTION BUTTONS
 
 .discreet-btn:hover {
     filter: brightness(100%);
+}
+
+/*===========================================
+POMODORO
+===========================================*/
+
+.pomodoro-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.8em;
+
+    margin-top: 1.2em;
+    padding: 0.5em 1.2em;
+
+    border: 1px solid var(--transparent-white);
+    border-radius: 20px;
+
+    font-family: 'Determination';
+    color: var(--time-digit-text-color);
+    user-select: none;
+}
+
+.pomodoro-bar,
+.pomodoro-controls,
+.pomodoro-settings {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+}
+
+.pomodoro-toggle {
+    cursor: pointer;
+    background-color: transparent;
+    color: rgb(131, 131, 131);
+
+    border: 1px solid var(--transparent-white);
+    border-radius: 5px;
+    padding: 0.3em 0.6em;
+
+    font-family: 'Determination';
+}
+
+.pomodoro-toggle:hover {
+    color: white;
+    border-color: var(--selected-task-border-color);
+}
+
+.pomodoro-phase {
+    min-width: 4em;
+    text-align: right;
+    letter-spacing: 2px;
+}
+
+.pomodoro-time {
+    min-width: 2.6em;
+    text-align: center;
+
+    font-family: 'Akzidenz-Grotesk BQ Condensed';
+    font-size: 2.2rem;
+    font-weight: bold;
+    letter-spacing: 2px;
+
+    background-color: var(--time-digit-bg-color);
+    border-radius: 10px;
+    padding: 0 0.3em;
+}
+
+.pomodoro-btn {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    width: 28px;
+    height: 28px;
+    padding: 0;
+
+    cursor: pointer;
+    background-color: transparent;
+    border: none;
+}
+
+.pomodoro-btn .btn-icon {
+    max-width: 55%;
+}
+
+.pomodoro-btn:hover .btn-icon {
+    transform: scale(1.20);
+}
+
+.pomodoro-btn:active .btn-icon {
+    transform: scale(0.8);
+}
+
+.pomodoro-inpt {
+    width: 4em;
+    margin-left: 0.4em;
+
+    font-family: 'Determination';
+    text-align: center;
+    color: white;
+    background-color: transparent;
+
+    border: none;
+    border-bottom: 1px dashed var(--selected-task-border-color);
+}
+
+.pomodoro-inpt:focus {
+    outline: none;
+}
+
+.pomodoro-unit {
+    color: rgb(131, 131, 131);
+}
+
+.pomodoro-off .pomodoro-phase,
+.pomodoro-off .pomodoro-time,
+.pomodoro-off .pomodoro-controls {
+    display: none;
+}
+
+/* Big clock mode: only the phase and the countdown, pinned to a corner so it
+   stays visible whatever size the clock is */
+.pomodoro-container.compact {
+    position: fixed;
+    right: 1.5rem;
+    bottom: 1.2rem;
+    z-index: 100;
+    margin: 0;
+
+    background-color: var(--main-bg-color1);
+}
+
+.pomodoro-container.compact .pomodoro-toggle,
+.pomodoro-container.compact .pomodoro-controls,
+.pomodoro-container.compact .pomodoro-btn,
+.pomodoro-container.compact.pomodoro-off {
+    display: none;
+}
+
+/*===========================================
+ALERT
+===========================================*/
+
+.alert-toast {
+    position: fixed;
+    top: 1.5rem;
+    right: 1.5rem;
+    z-index: 10000;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.8em;
+
+    box-sizing: border-box;
+    width: 320px;
+    padding: 1.2em;
+
+    background-color: black;
+    border: 1px solid var(--selected-task-border-color);
+    border-radius: 10px;
+
+    font-family: 'Determination';
+    text-align: center;
+    color: var(--time-digit-text-color);
+    overflow-wrap: anywhere;
+
+    scale: var(--element-size);
+    transition: --element-size 0.2s ease;
+}
+
+.alert-title {
+    font-size: 1.4rem;
+    letter-spacing: 2px;
+    color: white;
 }
