@@ -1,6 +1,15 @@
 const sqlite3 = require('sqlite3');
 const { open } = require('sqlite');
 const path = require('path');
+const fs = require("fs");
+const { app } = require('electron');
+
+const userDataPath = app.getPath("userData");
+const dbPath = path.join(userDataPath, "data.db");
+
+if (!fs.existsSync(userDataPath)) {
+    fs.mkdirSync(userDataPath, { recursive: true });
+}
 
 let db = null;
 
@@ -8,7 +17,7 @@ async function initializeDatabase() {
     if (db) return db;
 
     db = await open({
-        filename: path.join(__dirname, '../db/data.db'),
+        filename: dbPath,
         driver: sqlite3.Database
     });
 
