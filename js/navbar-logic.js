@@ -3,10 +3,7 @@ stopwatchNavBtn.addEventListener("click", () => {
     stopwatchWindow.classList.remove("hide");
     reportsWindow.classList.add("hide");
 
-    if (myPieChart !== null) {
-        myPieChart.destroy();
-        cleanChartTaskListPanel();
-    }
+    destroyCharts();
 });
 
 reportsNavBtn.addEventListener("click", () => {
@@ -14,7 +11,8 @@ reportsNavBtn.addEventListener("click", () => {
     stopwatchWindow.classList.add("hide");
     reportsWindow.classList.remove("hide");
 
-    renderPieChart();
+    updateTimeIntervalText();
+    restartCharts();
 });
 
 function cleanChartTaskListPanel() {

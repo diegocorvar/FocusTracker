@@ -1,4 +1,6 @@
 let currentReferenceDate = getTodaysDate();
+// Changes every time the charts are destroyed, so a slower earlier render is discarded
+let chartRenderId = 0;
 updateTimeIntervalText();
 
 /* =============================================================================
@@ -7,8 +9,10 @@ CHART TO REVIEW TASKS REPORTS BY DAY
 
 async function renderPieChart() {
     const ctx = document.getElementById('current-chart').getContext('2d');
+    const renderId = chartRenderId;
 
     const completedTasks = await getCompletedTasksByDay(currentReferenceDate);
+    if (renderId !== chartRenderId) return;
 
     if (completedTasks.length === 0) {
         inactivityMsgContainer.classList.remove("hide");
@@ -58,10 +62,12 @@ CHART TO REVIEW TASKS REPORTS BY WEEK OR MONTH
 async function renderBarChart(intervalSize) {
     const ctx = document.getElementById('current-chart').getContext('2d');
 
+    const renderId = chartRenderId;
     const totalTimePerDay = [];
 
     for (let i = intervalSize; i >= 0; i--) {
         await totalTimePerDay.push(await getTotalTimePerDay(getDateFrom(currentReferenceDate, i)));
+        if (renderId !== chartRenderId) return;
     }
 
     const labels = totalTimePerDay.map(day => {
@@ -115,13 +121,14 @@ function getTodaysDate() {
 async function addTaskToList(task, taskColors) {
     const taskHtml = `
         <li id="${task.id}" class="chart-data-item">
-            <span class="chart-task-text">${task.name}</span>         
+            <span class="chart-task-text"></span>
             <span>${getTaskTimeString(task.focusTimeInSec)}</span>
         </li>
     `;
 
     chartTaskListPanel.insertAdjacentHTML("beforeend", taskHtml);
     const addedTask = chartTaskListPanel.lastElementChild;
+    addedTask.querySelector(".chart-task-text").textContent = task.name;
     addedTask.style.setProperty('--task-color', `${taskColors}`);
 }
 
@@ -187,16 +194,23 @@ function splitDate(dateString) {
     return date;
 }
 
-function restartCharts() {
+function destroyCharts() {
+    chartRenderId++;
+
     if (myPieChart !== null) {
         myPieChart.destroy();
-        cleanChartTaskListPanel();
+        myPieChart = null;
     }
     if (myBarChart !== null) {
         myBarChart.destroy();
+        myBarChart = null;
     }
+    cleanChartTaskListPanel();
+}
 
-    
+function restartCharts() {
+    destroyCharts();
+
     if(currentIntervalType === "DAY") renderPieChart();
     if(currentIntervalType === "WEEK") renderBarChart(SEVEN_DAYS);
     if(currentIntervalType === "MONTH") renderBarChart(THIRY_DAYS);
