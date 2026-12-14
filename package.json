@@ -26,6 +26,13 @@
     "directories": {
       "output": "dist"
     },
+    "files": [
+      "js/**",
+      "html/**",
+      "css/**",
+      "assets/**",
+      "package.json"
+    ],
     "win": {
       "icon": "build/icon.ico",
       "target": [
